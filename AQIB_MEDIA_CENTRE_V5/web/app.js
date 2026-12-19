@@ -1,72 +1,15 @@
 (() => {
-  const cfg = window.AMC_CONFIG || {};
-  const $ = (id) => document.getElementById(id);
-  const status = $("status");
-  const loginForm = $("login-form");
-  const emailInput = $("email");
-  const passwordInput = $("password");
-  const loginButton = $("login-button");
-  const sessionPanel = $("session-panel");
-  const logoutButton = $("logout-button");
-  const sessionEmail = $("session-email");
-  const key = "amc_supabase_session_v1";
-
-  const getSession = () => {
-    try { return JSON.parse(sessionStorage.getItem(key) || "null"); } catch { return null; }
-  };
-  const setStatus = (message) => { status.textContent = message; };
-  const showSession = () => {
-    const session = getSession();
-    loginForm.hidden = Boolean(session?.access_token);
-    sessionPanel.hidden = !session?.access_token;
-    if (session?.access_token) sessionEmail.textContent = session.user?.email || "Administrator";
-  };
-  const api = (path) => cfg.supabaseUrl.replace(/\/$/, "") + path;
-
-  loginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    loginButton.disabled = true;
-    setStatus("Signing in securely…");
-    try {
-      const response = await fetch(api("/auth/v1/token?grant_type=password"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: cfg.supabasePublishableKey },
-        body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.msg || data.message || "Sign-in failed (HTTP " + response.status + ")");
-      sessionStorage.setItem(key, JSON.stringify(data));
-      passwordInput.value = "";
-      setStatus("Signed in. Checking administrator database access…");
-      const check = await fetch(api("/rest/v1/customers?select=id&limit=1"), {
-        headers: { apikey: cfg.supabasePublishableKey, Authorization: "Bearer " + data.access_token }
-      });
-      if (!check.ok) throw new Error("Signed in, but database access failed (HTTP " + check.status + "). Check admin role and RLS policies.");
-      setStatus("Administrator login and customer-table access verified.");
-      showSession();
-    } catch (error) {
-      setStatus(error.message);
-    } finally { loginButton.disabled = false; }
-  });
-
-  logoutButton.addEventListener("click", async () => {
-    const session = getSession();
-    try {
-      if (session?.access_token) await fetch(api("/auth/v1/logout"), {
-        method: "POST",
-        headers: { apikey: cfg.supabasePublishableKey, Authorization: "Bearer " + session.access_token }
-      });
-    } catch (_) { /* Clear the local session even if offline. */ }
-    sessionStorage.removeItem(key);
-    setStatus("Signed out.");
-    showSession();
-  });
-
-  if (!cfg.supabaseUrl || !cfg.supabasePublishableKey) {
-    setStatus("Supabase configuration is missing.");
-    loginButton.disabled = true;
-  } else {
-    showSession();
-    setStatus("Sign in with your Supabase administrator account.");
-  }
+  const cfg=window.AMC_CONFIG||{},$=id=>document.getElementById(id),api=path=>cfg.supabaseUrl.replace(/\/$/,"")+path;
+  let session=null,customers=[];
+  const headers=()=>({apikey:cfg.supabasePublishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"});
+  const status=(msg)=>$("customer-status").textContent=msg;
+  async function db(path,options={}){const r=await fetch(api("/rest/v1/"+path),{...options,headers:{...headers(),Prefer:"return=representation",...(options.headers||{})}});const body=await r.text();if(!r.ok)throw new Error("Database request failed (HTTP "+r.status+"): "+body);return body?JSON.parse(body):[];}
+  function resetForm(){$("customer-form").reset();$("customer-id").value="";$("form-title").textContent="Add customer";$("save-customer").textContent="Save customer";$("cancel-edit").hidden=true;}
+  function render(){const q=$("search").value.trim().toLowerCase(),filtered=customers.filter(c=>[c.full_name,c.phone,c.cnic].some(v=>(v||"").toLowerCase().includes(q)));$("customer-list").replaceChildren();if(!filtered.length){$("customer-list").textContent="No matching customer records.";return;}for(const c of filtered){const card=document.createElement("article"),title=document.createElement("h4"),details=document.createElement("p"),notes=document.createElement("p"),actions=document.createElement("div"),edit=document.createElement("button"),del=document.createElement("button");title.textContent=c.full_name;details.textContent=[c.phone,c.cnic,c.address].filter(Boolean).join(" • ");notes.textContent=c.notes||"";actions.className="actions";edit.textContent="Edit";edit.className="secondary";edit.onclick=()=>{ $("customer-id").value=c.id;$("full-name").value=c.full_name||"";$("phone").value=c.phone||"";$("cnic").value=c.cnic||"";$("address").value=c.address||"";$("notes").value=c.notes||"";$("form-title").textContent="Edit customer";$("save-customer").textContent="Update customer";$("cancel-edit").hidden=false;window.scrollTo({top:0,behavior:"smooth"});};del.textContent="Delete";del.className="danger";del.onclick=async()=>{if(!confirm("Delete "+c.full_name+"? This cannot be undone."))return;try{await db("customers?id=eq."+encodeURIComponent(c.id),{method:"DELETE"});await load();status("Customer deleted.");}catch(e){status(e.message);}};actions.append(edit,del);card.append(title,details,notes,actions);$("customer-list").append(card);}}
+  async function load(){status("Loading customer records…");customers=await db("customers?select=id,full_name,phone,cnic,address,notes,created_at&order=created_at.desc");render();status(customers.length+" customer record(s) loaded from cloud.");}
+  $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-button").disabled=true;$("login-status").textContent="Signing in…";try{const r=await fetch(api("/auth/v1/token?grant_type=password"),{method:"POST",headers:{"Content-Type":"application/json",apikey:cfg.supabasePublishableKey},body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});const d=await r.json();if(!r.ok)throw new Error(d.msg||d.message||"Sign-in failed (HTTP "+r.status+")");session=d;await load();$("login-panel").hidden=true;$("workspace").hidden=false;$("account").textContent="Signed in as "+(d.user?.email||"Administrator");$("password").value="";}catch(err){$("login-status").textContent=err.message;}finally{$("login-button").disabled=false;}});
+  $("customer-form").addEventListener("submit",async e=>{e.preventDefault();const id=$("customer-id").value,record={full_name:$("full-name").value.trim(),phone:$("phone").value.trim(),cnic:$("cnic").value.trim(),address:$("address").value.trim(),notes:$("notes").value.trim()};if(!record.full_name)return;const button=$("save-customer");button.disabled=true;try{await db(id?"customers?id=eq."+encodeURIComponent(id):"customers",{method:id?"PATCH":"POST",body:JSON.stringify(record)});resetForm();await load();status(id?"Customer updated.":"Customer added.");}catch(err){status(err.message);}finally{button.disabled=false;}});
+  $("cancel-edit").onclick=resetForm;$("refresh").onclick=()=>load().catch(e=>status(e.message));$("search").oninput=render;
+  $("logout-button").onclick=async()=>{try{await fetch(api("/auth/v1/logout"),{method:"POST",headers:headers()});}catch(_){}session=null;customers=[];$("workspace").hidden=true;$("login-panel").hidden=false;$("login-status").textContent="Signed out.";};
+  if(!cfg.supabaseUrl||!cfg.supabasePublishableKey){$("login-status").textContent="Supabase configuration is missing.";$("login-button").disabled=true;}
 })();
