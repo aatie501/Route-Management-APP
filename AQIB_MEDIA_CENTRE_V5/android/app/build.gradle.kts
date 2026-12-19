@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,9 +14,9 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "5.0.0"
-        val props = java.util.Properties()
+        val props = Properties()
         val lp = rootProject.file("local.properties")
-        if (lp.exists()) lp.inputStream().use(props::load)
+        if (lp.exists()) lp.inputStream().use { stream -> props.load(stream) }
         buildConfigField("String", "SUPABASE_URL", "\"${props.getProperty("SUPABASE_URL", "")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${props.getProperty("SUPABASE_ANON_KEY", "")}\"")
     }
