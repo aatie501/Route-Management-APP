@@ -13,8 +13,8 @@ android {
         applicationId = "pk.aqibmediacentre"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "5.2.0"
+        versionCode = 8
+        versionName = "5.3.0"
 
         val props = Properties()
         val localProps = rootProject.file("local.properties")
