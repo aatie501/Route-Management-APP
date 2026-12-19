@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Dashboard() {
     var selected by remember { mutableStateOf("Dashboard") }
