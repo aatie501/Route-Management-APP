@@ -1,13 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10243a"><link rel="manifest" href="manifest.webmanifest"><title>AQIB MEDIA CENTRE V5</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10243a"><link rel="manifest" href="manifest.webmanifest"><title>AQIB MEDIA CENTRE V5</title><link rel="stylesheet" href="style.css"></head>
 <body><header><div><strong>AQIB MEDIA CENTRE</strong><small>Route Management • V5</small></div><span>Cloud dashboard</span></header>
-<main><section class="hero"><p class="eyebrow">BUSINESS MANAGEMENT</p><h1>One workspace.<br>Every route, every record.</h1><p>Secure administrator access to your route-management workspace.</p></section>
-<section class="setup"><h2>Administrator sign in</h2>
-<form id="login-form"><label for="email">Email address</label><input id="email" type="email" value="danieaqib@gmail.com" autocomplete="username" required>
-<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
-<button id="login-button" type="submit">Sign in</button></form>
-<div id="session-panel" hidden><p>Signed in as <strong id="session-email"></strong></p><button id="logout-button" type="button">Sign out</button></div>
-<p id="status" role="status">Preparing secure sign-in…</p>
-<p>Only the public publishable key is used in this browser. Never put a Supabase secret or service-role key in this website.</p></section></main>
+<main><section class="hero"><p class="eyebrow">BUSINESS MANAGEMENT</p><h1>One workspace.<br>Every route, every record.</h1><p>Secure customer records shared with your Android app.</p></section>
+<section class="setup" id="login-panel"><h2>Administrator sign in</h2><form id="login-form"><label for="email">Email address</label><input id="email" type="email" value="danieaqib@gmail.com" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="login-button" type="submit">Sign in</button></form><p id="login-status" role="status"></p></section>
+<section class="workspace" id="workspace" hidden><div class="toolbar"><div><h2>Customer Management</h2><p id="account"></p></div><button id="logout-button" class="secondary">Sign out</button></div>
+<div class="customer-layout"><form id="customer-form" class="panel"><h3 id="form-title">Add customer</h3><input id="customer-id" type="hidden"><label for="full-name">Full name *</label><input id="full-name" required maxlength="160"><label for="phone">Phone</label><input id="phone" maxlength="40"><label for="cnic">CNIC</label><input id="cnic" maxlength="40"><label for="address">Address</label><input id="address" maxlength="300"><label for="notes">Notes</label><textarea id="notes" rows="3" maxlength="2000"></textarea><div class="actions"><button id="save-customer" type="submit">Save customer</button><button id="cancel-edit" type="button" class="secondary" hidden>Cancel</button></div></form>
+<div class="panel"><div class="list-head"><h3>Customer records</h3><button id="refresh" type="button" class="secondary">Refresh</button></div><label for="search">Search name, phone or CNIC</label><input id="search" placeholder="Start typing to search…"><p id="customer-status" role="status"></p><div id="customer-list" class="customer-list"></div></div></div></section></main>
 <script src="config.js"></script><script src="app.js"></script></body></html>
