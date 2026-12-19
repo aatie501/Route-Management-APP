@@ -45,9 +45,21 @@ private fun login(email: String, password: String): AuthResult {
     }
     val json = JSONObject(body)
     val userEmail = json.optJSONObject("user")?.optString("email") ?: email
-    return AuthResult(json.getString("access_token"), json.getString("refresh_token"), userEmail)
+    val accessToken = json.getString("access_token")
+    val db = (URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/customers?select=id&limit=1").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 15000
+        readTimeout = 15000
+        setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+        setRequestProperty("Authorization", "Bearer $accessToken")
+    }
+    val dbCode = db.responseCode
+    db.disconnect()
+    if (dbCode !in 200..299) throw IllegalStateException("Signed in, but administrator database access failed (HTTP $dbCode). Check the admin role and RLS policies.")
+    return AuthResult(accessToken, json.getString("refresh_token"), userEmail)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthApp(prefs: android.content.SharedPreferences) {
     var email by remember { mutableStateOf("danieaqib@gmail.com") }
