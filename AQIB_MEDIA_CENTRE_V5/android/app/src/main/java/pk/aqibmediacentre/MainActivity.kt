@@ -92,7 +92,7 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                 OutlinedTextField(notes,{notes=it},label={Text("Notes")},modifier=Modifier.fillMaxWidth())
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(enabled=!busy&&name.isNotBlank(),onClick={busy=true;scope.launch{try{withContext(Dispatchers.IO){saveCustomer(token,editing,name,phone,cnic,address,notes)};clearForm();refresh();message="Customer saved to cloud."}catch(e:Exception){message=e.message?: "Save failed."}finally{busy=false}}}){Text(if(editing==null)"Save customer" else "Update")}
-                    if(editing!=null)OutlinedButton(onClick={clearForm}){Text("Cancel")}
+                    if(editing!=null)OutlinedButton(onClick={ clearForm() }){Text("Cancel")}
                     OutlinedButton(enabled=!busy,onClick={refresh}){Text("Refresh")}
                 }
                 Text(message,style=MaterialTheme.typography.bodySmall)
@@ -113,7 +113,7 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                     }
                 }
             }
-            LaunchedEffect(token){refresh()}
+            LaunchedEffect(token){ refresh() }
         }
     }
 }
