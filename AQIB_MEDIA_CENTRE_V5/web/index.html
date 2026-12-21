@@ -15,5 +15,45 @@
 <label for="submitted-on">Submission date</label><input id="submitted-on" type="date">
 <button id="save-application" type="submit">Save application</button><p id="application-status" role="status"></p></form>
 <div class="panel"><h3>Application records</h3><div id="application-list" class="customer-list"></div></div>
-</div></section></section></main>
+</div>
+<section class="panel application-panel" id="finance-panel">
+<div class="list-head"><div><h2>Financial Management</h2><p>Fee estimate, invoices, partial payments and expenses.</p></div><button id="refresh-finance" type="button" class="secondary">Refresh finances</button></div>
+<div class="customer-layout">
+<div class="panel"><h3>Fee calculator</h3><p class="muted">Editable default estimates in PKR. Confirm official rates before billing.</p>
+<label>NOC application</label><input id="fee-noc" type="number" min="0" value="650">
+<label>Route fee</label><input id="fee-route" type="number" min="0" value="2550">
+<label>Penalty (months × Rs. 300)</label><input id="fee-penalty-months" type="number" min="0" value="0">
+<label>Approval I + Stamp I</label><input id="fee-stage1" type="number" min="0" value="2100">
+<label>Approval II + Stamp II</label><input id="fee-stage2" type="number" min="0" value="2100">
+<label>Insurance</label><input id="fee-insurance" type="number" min="0" value="600">
+<label>Service charges</label><input id="fee-service" type="number" min="0" value="2000">
+<label>Permit districts (41-district base Rs. 3,200 + Rs. 200 each additional)</label><input id="fee-districts" type="number" min="1" value="41">
+<label>ID reset</label><input id="fee-idreset" type="number" min="0" value="3000">
+<h3 id="fee-total">Estimated total: Rs. 14,000</h3><button type="button" id="use-fee-total" class="secondary">Use estimate in invoice</button></div>
+<form id="invoice-form" class="panel"><h3>Create invoice</h3>
+<label for="invoice-customer">Customer *</label><select id="invoice-customer" required><option value="">Select customer</option></select>
+<label for="invoice-application">Application (optional)</label><select id="invoice-application"><option value="">No linked application</option></select>
+<label for="invoice-number">Invoice number *</label><input id="invoice-number" required maxlength="80">
+<label for="invoice-date">Invoice date</label><input id="invoice-date" type="date">
+<label for="invoice-amount">Total amount (PKR) *</label><input id="invoice-amount" type="number" min="0.01" step="0.01" required>
+<label for="invoice-notes">Fee breakdown / notes</label><textarea id="invoice-notes" rows="3"></textarea>
+<button id="save-invoice" type="submit">Save invoice</button><p id="invoice-status" role="status"></p></form>
+</div>
+<div class="customer-layout">
+<form id="payment-form" class="panel"><h3>Receive payment</h3><label for="payment-invoice">Invoice *</label><select id="payment-invoice" required><option value="">Select invoice</option></select>
+<label for="payment-amount">Amount received (PKR) *</label><input id="payment-amount" type="number" min="0.01" step="0.01" required>
+<label for="payment-date">Received date</label><input id="payment-date" type="date">
+<label for="payment-method">Method</label><select id="payment-method"><option>Cash</option><option>Bank transfer</option><option>JazzCash</option><option>EasyPaisa</option><option>Cheque</option><option>Other</option></select>
+<label for="payment-reference">Reference / receipt note</label><input id="payment-reference" maxlength="160">
+<button id="save-payment" type="submit">Record payment</button><p id="payment-status" role="status"></p></form>
+<form id="expense-form" class="panel"><h3>Record expense</h3><label for="expense-title">Expense title *</label><input id="expense-title" required maxlength="160>
+<label for="expense-category">Category</label><input id="expense-category" maxlength="100">
+<label for="expense-amount">Amount (PKR) *</label><input id="expense-amount" type="number" min="0.01" step="0.01" required>
+<label for="expense-date">Date</label><input id="expense-date" type="date">
+<label for="expense-notes">Notes</label><textarea id="expense-notes" rows="2"></textarea>
+<button id="save-expense" type="submit">Save expense</button><p id="expense-status" role="status"></p></form>
+</div>
+<div class="panel"><h3>Financial overview</h3><div class="stats-grid"><div><small>Invoiced</small><strong id="sum-invoiced">Rs. 0</strong></div><div><small>Collected</small><strong id="sum-collected">Rs. 0</strong></div><div><small>Outstanding</small><strong id="sum-outstanding">Rs. 0</strong></div><div><small>Expenses</small><strong id="sum-expenses">Rs. 0</strong></div><div><small>Net cash</small><strong id="sum-net">Rs. 0</strong></div></div>
+<h3>Invoices & balances</h3><div id="invoice-list" class="customer-list"></div><h3>Recent expenses</h3><div id="expense-list" class="customer-list"></div><p id="finance-status" role="status"></p></div>
+</section></section></section></main>
 <script src="config.js"></script><script src="app.js"></script></body></html>
