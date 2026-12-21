@@ -30,6 +30,38 @@ private data class Customer(val id:String, val name:String, val phone:String, va
 private data class PermitApplication(val id:String, val customerId:String, val applicationNo:String, val routeDetails:String, val status:String, val submittedOn:String)
 private data class StatusEntry(val id:String, val applicationId:String, val oldStatus:String, val newStatus:String, val note:String, val changedAt:String)
 
+private data class InvoiceRecord(val id:String,val customerId:String,val invoiceNo:String,val date:String,val total:Double,val notes:String)
+private data class PaymentRecord(val id:String,val invoiceId:String,val amount:Double,val date:String,val method:String,val reference:String)
+private data class ExpenseRecord(val id:String,val title:String,val category:String,val amount:Double,val date:String,val notes:String)
+
+private fun loadInvoices(token:String):List<InvoiceRecord>{
+    val a=JSONArray(request("/rest/v1/invoices?select=id,customer_id,invoice_no,invoice_date,total_amount,notes&order=created_at.desc",token))
+    return (0 until a.length()).map{i->val o=a.getJSONObject(i);InvoiceRecord(o.getString("id"),o.getString("customer_id"),o.optString("invoice_no"),o.optString("invoice_date"),o.optDouble("total_amount"),o.optString("notes"))}
+}
+private fun loadPayments(token:String):List<PaymentRecord>{
+    val a=JSONArray(request("/rest/v1/payments?select=id,invoice_id,amount,received_on,method,reference&order=received_on.desc",token))
+    return (0 until a.length()).map{i->val o=a.getJSONObject(i);PaymentRecord(o.getString("id"),o.getString("invoice_id"),o.optDouble("amount"),o.optString("received_on"),o.optString("method"),o.optString("reference"))}
+}
+private fun loadExpenses(token:String):List<ExpenseRecord>{
+    val a=JSONArray(request("/rest/v1/expenses?select=id,title,category,amount,spent_on,notes&order=spent_on.desc",token))
+    return (0 until a.length()).map{i->val o=a.getJSONObject(i);ExpenseRecord(o.getString("id"),o.optString("title"),o.optString("category"),o.optDouble("amount"),o.optString("spent_on"),o.optString("notes"))}
+}
+private fun createInvoice(token:String,customerId:String,number:String,date:String,total:Double,notes:String){
+    val b=JSONObject().put("customer_id",customerId).put("invoice_no",number).put("total_amount",total).put("notes",notes)
+    if(date.isNotBlank())b.put("invoice_date",date)
+    request("/rest/v1/invoices",token,"POST",b)
+}
+private fun createPayment(token:String,invoiceId:String,amount:Double,date:String,method:String,reference:String){
+    val b=JSONObject().put("invoice_id",invoiceId).put("amount",amount).put("method",method).put("reference",reference)
+    if(date.isNotBlank())b.put("received_on",date)
+    request("/rest/v1/payments",token,"POST",b)
+}
+private fun createExpense(token:String,title:String,category:String,amount:Double,date:String,notes:String){
+    val b=JSONObject().put("title",title).put("category",category).put("amount",amount).put("notes",notes)
+    if(date.isNotBlank())b.put("spent_on",date)
+    request("/rest/v1/expenses",token,"POST",b)
+}
+
 private val applicationStatuses = listOf("Submitted", "Under Process", "Objection / Correction Required", "Approved", "Delivered", "Rejected")
 
 private fun request(path:String, token:String, method:String="GET", body:JSONObject?=null):String {
@@ -102,6 +134,30 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
     var rows by remember{mutableStateOf(listOf<Customer>())}
     var applications by remember{mutableStateOf(listOf<PermitApplication>())}
     var history by remember{mutableStateOf(listOf<StatusEntry>())}
+    var invoices by remember{mutableStateOf(listOf<InvoiceRecord>())}
+    var payments by remember{mutableStateOf(listOf<PaymentRecord>())}
+    var expenses by remember{mutableStateOf(listOf<ExpenseRecord>())}
+    var invoiceCustomerId by remember{mutableStateOf("")}
+    var invoiceNumber by remember{mutableStateOf("AMC-"+System.currentTimeMillis().toString().takeLast(10))}
+    var invoiceAmount by remember{mutableStateOf("")}
+    var invoiceNotes by remember{mutableStateOf("")}
+    var paymentInvoiceId by remember{mutableStateOf("")}
+    var paymentAmount by remember{mutableStateOf("")}
+    var paymentMethod by remember{mutableStateOf("Cash")}
+    var paymentReference by remember{mutableStateOf("")}
+    var expenseTitle by remember{mutableStateOf("")}
+    var expenseCategory by remember{mutableStateOf("")}
+    var expenseAmount by remember{mutableStateOf("")}
+    var expenseNotes by remember{mutableStateOf("")}
+    var feeNoc by remember{mutableStateOf("650")}
+    var feeRoute by remember{mutableStateOf("2550")}
+    var feePenaltyMonths by remember{mutableStateOf("0")}
+    var feeStage1 by remember{mutableStateOf("2100")}
+    var feeStage2 by remember{mutableStateOf("2100")}
+    var feeInsurance by remember{mutableStateOf("600")}
+    var feeService by remember{mutableStateOf("2000")}
+    var feeDistricts by remember{mutableStateOf("41")}
+    var feeIdReset by remember{mutableStateOf("3000")}
     var query by remember{mutableStateOf("")}
     var name by remember{mutableStateOf("")}; var phone by remember{mutableStateOf("")}
     var cnic by remember{mutableStateOf("")}; var address by remember{mutableStateOf("")}; var notes by remember{mutableStateOf("")}
@@ -122,6 +178,9 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
             try {
                 val data=withContext(Dispatchers.IO){Triple(loadCustomers(token),loadApplications(token),loadStatusHistory(token))}
                 rows=data.first; applications=data.second; history=data.third
+                invoices=withContext(Dispatchers.IO){loadInvoices(token)}
+                payments=withContext(Dispatchers.IO){loadPayments(token)}
+                expenses=withContext(Dispatchers.IO){loadExpenses(token)}
                 message=rows.size.toString()+" customer record(s) and "+applications.size.toString()+" application record(s) loaded from cloud."
             } catch(e:Exception){message=e.message ?: "Unable to load cloud records."}
             finally{busy=false}
@@ -291,6 +350,101 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                         }
                     }
                 }
+
+                HorizontalDivider()
+                Text("Financial Management",style=MaterialTheme.typography.headlineSmall)
+                Text("Fee Calculator",style=MaterialTheme.typography.titleLarge)
+                Text("Editable default estimates in PKR. Confirm official rates before billing.",style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(feeNoc,{feeNoc=it},label={Text("NOC application (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeRoute,{feeRoute=it},label={Text("Route fee (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feePenaltyMonths,{feePenaltyMonths=it},label={Text("Penalty months (Rs. 300/month)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeStage1,{feeStage1=it},label={Text("Approval I + Stamp I (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeStage2,{feeStage2=it},label={Text("Approval II + Stamp II (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeInsurance,{feeInsurance=it},label={Text("Insurance (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeService,{feeService=it},label={Text("Service charges (Rs.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeDistricts,{feeDistricts=it},label={Text("Permit districts (41-district base Rs. 11,200)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(feeIdReset,{feeIdReset=it},label={Text("ID reset (Rs.)")},modifier=Modifier.fillMaxWidth())
+                val districtCount=(feeDistricts.toIntOrNull()?:1).coerceAtLeast(1)
+                val estimated=(feeNoc.toDoubleOrNull()?:0.0)+(feeRoute.toDoubleOrNull()?:0.0)+(feePenaltyMonths.toDoubleOrNull()?:0.0)*300+(feeStage1.toDoubleOrNull()?:0.0)+(feeStage2.toDoubleOrNull()?:0.0)+(feeInsurance.toDoubleOrNull()?:0.0)+(feeService.toDoubleOrNull()?:0.0)+(if(districtCount>=41)11200.0 else 3200.0+200.0*(districtCount-1))+(feeIdReset.toDoubleOrNull()?:0.0)
+                Text("Estimated total: Rs. "+"%,.2f".format(estimated),style=MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick={invoiceAmount="%.2f".format(estimated);invoiceNotes="Fee estimate calculated using editable fee components."}){Text("Use estimate in invoice")}
+
+                HorizontalDivider()
+                Text("Create Invoice",style=MaterialTheme.typography.titleLarge)
+                var invoiceCustomerMenu by remember{mutableStateOf(false)}
+                Box {
+                    OutlinedTextField(rows.firstOrNull{it.id==invoiceCustomerId}?.name ?: "",{},readOnly=true,label={Text("Customer *")},modifier=Modifier.fillMaxWidth(),trailingIcon={TextButton(onClick={invoiceCustomerMenu=true}){Text("Choose")}})
+                    DropdownMenu(expanded=invoiceCustomerMenu,onDismissRequest={invoiceCustomerMenu=false}){rows.forEach{customer->DropdownMenuItem(text={Text(customer.name)},onClick={invoiceCustomerId=customer.id;invoiceCustomerMenu=false})}}
+                }
+                OutlinedTextField(invoiceNumber,{invoiceNumber=it},label={Text("Invoice number")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(invoiceAmount,{invoiceAmount=it},label={Text("Total amount (PKR)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(invoiceNotes,{invoiceNotes=it},label={Text("Fee breakdown / notes")},modifier=Modifier.fillMaxWidth(),minLines=2)
+                Button(enabled=!busy&&invoiceCustomerId.isNotBlank()&&(invoiceAmount.toDoubleOrNull()?:0.0)>0&&invoiceNumber.isNotBlank(),onClick={
+                    busy=true
+                    scope.launch{try{withContext(Dispatchers.IO){createInvoice(token,invoiceCustomerId,invoiceNumber,java.time.LocalDate.now().toString(),invoiceAmount.toDouble(),invoiceNotes)}
+                        invoices=withContext(Dispatchers.IO){loadInvoices(token)};payments=withContext(Dispatchers.IO){loadPayments(token)}
+                        invoiceCustomerId="";invoiceNumber="AMC-"+System.currentTimeMillis().toString().takeLast(10);invoiceAmount="";invoiceNotes=""
+                        message="Invoice created and saved to cloud."
+                    }catch(e:Exception){message=e.message ?: "Invoice save failed."}finally{busy=false}}
+                }){Text("Save invoice")}
+
+                HorizontalDivider()
+                Text("Receive Payment",style=MaterialTheme.typography.titleLarge)
+                var paymentMenu by remember{mutableStateOf(false)}
+                val balances=invoices.associate{inv->inv.id to (inv.total-payments.filter{it.invoiceId==inv.id}.sumOf{it.amount})}
+                Box {
+                    val selectedInv=invoices.firstOrNull{it.id==paymentInvoiceId}
+                    OutlinedTextField(selectedInv?.invoiceNo ?: "",{},readOnly=true,label={Text("Outstanding invoice *")},modifier=Modifier.fillMaxWidth(),trailingIcon={TextButton(onClick={paymentMenu=true}){Text("Choose")}})
+                    DropdownMenu(expanded=paymentMenu,onDismissRequest={paymentMenu=false}){invoices.filter{(balances[it.id]?:0.0)>0.009}.forEach{inv->DropdownMenuItem(text={Text(inv.invoiceNo+" — Rs. "+ "%.2f".format(balances[inv.id]))},onClick={paymentInvoiceId=inv.id;paymentMenu=false})}}
+                }
+                OutlinedTextField(paymentAmount,{paymentAmount=it},label={Text("Amount received (PKR)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(paymentMethod,{paymentMethod=it},label={Text("Method (Cash / Bank / etc.)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(paymentReference,{paymentReference=it},label={Text("Reference / receipt note")},modifier=Modifier.fillMaxWidth())
+                val selectedBalance=balances[paymentInvoiceId]?:0.0
+                Button(enabled=!busy&&paymentInvoiceId.isNotBlank()&&(paymentAmount.toDoubleOrNull()?:0.0)>0&&(paymentAmount.toDoubleOrNull()?:0.0)<=selectedBalance+0.001,onClick={
+                    busy=true
+                    scope.launch{try{withContext(Dispatchers.IO){createPayment(token,paymentInvoiceId,paymentAmount.toDouble(),java.time.LocalDate.now().toString(),paymentMethod,paymentReference)}
+                        payments=withContext(Dispatchers.IO){loadPayments(token)};paymentAmount="";paymentReference="";message="Payment recorded successfully."
+                    }catch(e:Exception){message=e.message ?: "Payment save failed."}finally{busy=false}}
+                }){Text("Record payment")}
+                if(paymentInvoiceId.isNotBlank())Text("Outstanding balance: Rs. "+"%,.2f".format(selectedBalance))
+
+                HorizontalDivider()
+                Text("Record Expense",style=MaterialTheme.typography.titleLarge)
+                OutlinedTextField(expenseTitle,{expenseTitle=it},label={Text("Expense title *")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(expenseCategory,{expenseCategory=it},label={Text("Category")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(expenseAmount,{expenseAmount=it},label={Text("Amount (PKR)")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(expenseNotes,{expenseNotes=it},label={Text("Notes")},modifier=Modifier.fillMaxWidth())
+                Button(enabled=!busy&&expenseTitle.isNotBlank()&&(expenseAmount.toDoubleOrNull()?:0.0)>0,onClick={
+                    busy=true
+                    scope.launch{try{withContext(Dispatchers.IO){createExpense(token,expenseTitle,expenseCategory,expenseAmount.toDouble(),java.time.LocalDate.now().toString(),expenseNotes)}
+                        expenses=withContext(Dispatchers.IO){loadExpenses(token)};expenseTitle="";expenseCategory="";expenseAmount="";expenseNotes="";message="Expense saved."
+                    }catch(e:Exception){message=e.message ?: "Expense save failed."}finally{busy=false}}
+                }){Text("Save expense")}
+
+                HorizontalDivider()
+                Text("Financial Overview",style=MaterialTheme.typography.titleLarge)
+                val totalInvoiced=invoices.sumOf{it.total}
+                val totalCollected=payments.sumOf{it.amount}
+                val totalExpenses=expenses.sumOf{it.amount}
+                val totalOutstanding=(invoices.sumOf{it.total-payments.filter{p->p.invoiceId==it.id}.sumOf{p->p.amount}}).coerceAtLeast(0.0)
+                Text("Invoiced: Rs. "+"%,.2f".format(totalInvoiced))
+                Text("Collected: Rs. "+"%,.2f".format(totalCollected))
+                Text("Outstanding: Rs. "+"%,.2f".format(totalOutstanding))
+                Text("Expenses: Rs. "+"%,.2f".format(totalExpenses))
+                Text("Net cash: Rs. "+"%,.2f".format(totalCollected-totalExpenses))
+                Text("Invoices",style=MaterialTheme.typography.titleMedium)
+                invoices.forEach{inv->
+                    val customerName=rows.firstOrNull{it.id==inv.customerId}?.name ?: "Unknown customer"
+                    val paid=payments.filter{it.invoiceId==inv.id}.sumOf{it.amount}
+                    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(inv.invoiceNo+" — "+customerName,style=MaterialTheme.typography.titleMedium);Text("Date: "+inv.date+" • Total: Rs. "+"%,.2f".format(inv.total)+" • Paid: Rs. "+"%,.2f".format(paid)+" • Balance: Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0)));if(inv.notes.isNotBlank())Text(inv.notes,style=MaterialTheme.typography.bodySmall)}}
+                }
+                Text("Expenses",style=MaterialTheme.typography.titleMedium)
+                expenses.take(20).forEach{exp->Text(exp.title+" • "+exp.date+" • Rs. "+"%,.2f".format(exp.amount));if(exp.notes.isNotBlank())Text(exp.notes,style=MaterialTheme.typography.bodySmall)}
+                OutlinedButton(enabled=!busy,onClick={
+                    busy=true
+                    scope.launch{try{val f=withContext(Dispatchers.IO){Triple(loadInvoices(token),loadPayments(token),loadExpenses(token))};invoices=f.first;payments=f.second;expenses=f.third;message="Financial records refreshed."}catch(e:Exception){message=e.message ?: "Refresh failed."}finally{busy=false}}
+                }){Text("Refresh financial records")}
                 Text(message,style=MaterialTheme.typography.bodySmall)
             }
             LaunchedEffect(token){refresh()}
