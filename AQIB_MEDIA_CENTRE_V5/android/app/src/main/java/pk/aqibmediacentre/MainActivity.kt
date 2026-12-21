@@ -75,8 +75,9 @@ private fun loadStatusHistory(token:String):List<StatusEntry>{
     ) }
 }
 private fun createApplication(token:String,customerId:String,number:String,route:String,date:String):String{
-    val body=JSONObject().put("customer_id",customerId).put("application_no",number.trim().ifBlank { JSONObject.NULL })
+    val body=JSONObject().put("customer_id",customerId)
         .put("route_details",route.trim()).put("status","Submitted")
+    if(number.trim().isBlank()) body.put("application_no",JSONObject.NULL) else body.put("application_no",number.trim())
     if(date.isNotBlank()) body.put("submitted_on",date)
     val result=JSONArray(request("/rest/v1/applications",token,"POST",body))
     if(result.length()==0) throw IllegalStateException("Application was saved but no record was returned.")
