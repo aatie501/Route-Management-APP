@@ -5,5 +5,15 @@
 <section class="setup" id="login-panel"><h2>Administrator sign in</h2><form id="login-form"><label for="email">Email address</label><input id="email" type="email" value="danieaqib@gmail.com" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="login-button" type="submit">Sign in</button></form><p id="login-status" role="status"></p></section>
 <section class="workspace" id="workspace" hidden><div class="toolbar"><div><h2>Customer Management</h2><p id="account"></p></div><button id="logout-button" class="secondary">Sign out</button></div>
 <div class="customer-layout"><form id="customer-form" class="panel"><h3 id="form-title">Add customer</h3><input id="customer-id" type="hidden"><label for="full-name">Full name *</label><input id="full-name" required maxlength="160"><label for="phone">Phone</label><input id="phone" maxlength="40"><label for="cnic">CNIC</label><input id="cnic" maxlength="40"><label for="address">Address</label><input id="address" maxlength="300"><label for="notes">Notes</label><textarea id="notes" rows="3" maxlength="2000"></textarea><div class="actions"><button id="save-customer" type="submit">Save customer</button><button id="cancel-edit" type="button" class="secondary" hidden>Cancel</button></div></form>
-<div class="panel"><div class="list-head"><h3>Customer records</h3><button id="refresh" type="button" class="secondary">Refresh</button></div><label for="search">Search name, phone or CNIC</label><input id="search" placeholder="Start typing to search…"><p id="customer-status" role="status"></p><div id="customer-list" class="customer-list"></div></div></div></section></main>
+<div class="panel"><div class="list-head"><h3>Customer records</h3><button id="refresh" type="button" class="secondary">Refresh</button></div><label for="search">Search name, phone or CNIC</label><input id="search" placeholder="Start typing to search…"><p id="customer-status" role="status"></p><div id="customer-list" class="customer-list"></div></div></div>
+<section class="panel application-panel"><div class="list-head"><div><h2>Application Management</h2><p>Register and track route-permit applications.</p></div><button id="refresh-applications" type="button" class="secondary">Refresh applications</button></div>
+<div class="application-layout">
+<form id="application-form" class="panel"><h3>New application</h3>
+<label for="application-customer">Customer *</label><select id="application-customer" required><option value="">Select customer</option></select>
+<label for="application-number">Application number</label><input id="application-number" maxlength="100" placeholder="Optional reference number">
+<label for="route-details">Route details</label><textarea id="route-details" rows="3" maxlength="3000" placeholder="Route, vehicle or permit details"></textarea>
+<label for="submitted-on">Submission date</label><input id="submitted-on" type="date">
+<button id="save-application" type="submit">Save application</button><p id="application-status" role="status"></p></form>
+<div class="panel"><h3>Application records</h3><div id="application-list" class="customer-list"></div></div>
+</div></section></section></main>
 <script src="config.js"></script><script src="app.js"></script></body></html>
