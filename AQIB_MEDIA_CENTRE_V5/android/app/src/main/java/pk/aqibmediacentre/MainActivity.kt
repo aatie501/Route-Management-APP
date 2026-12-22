@@ -2,6 +2,9 @@ package pk.aqibmediacentre
 
 import android.content.Context
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -60,6 +63,22 @@ private fun createExpense(token:String,title:String,category:String,amount:Doubl
     val b=JSONObject().put("title",title).put("category",category).put("amount",amount).put("notes",notes)
     if(date.isNotBlank())b.put("spent_on",date)
     request("/rest/v1/expenses",token,"POST",b)
+}
+
+
+private fun htmlEscape(value:String):String = value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;")
+private fun printHtml(context:Context,title:String,body:String){
+    val web=WebView(context)
+    web.loadDataWithBaseURL(null,"<html><head><meta charset='utf-8'><style>body{font-family:sans-serif;padding:28px;color:#17283b}h1{margin-bottom:4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{border:1px solid #ccd5de;padding:8px;text-align:left}th{background:#eef3f7}.muted{color:#607080}</style></head><body>$body</body></html>","text/html","UTF-8",null)
+    web.postDelayed({
+        val manager=context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+        manager.print(title,web.createPrintDocumentAdapter(title),PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build())
+    },700)
+}
+private fun receiptHtml(payment:PaymentRecord,invoice:InvoiceRecord?,customer:Customer?,allPayments:List<PaymentRecord>):String{
+    val received=allPayments.filter{it.invoiceId==payment.invoiceId}.sumOf{it.amount}
+    val balance=((invoice?.total?:0.0)-received).coerceAtLeast(0.0)
+    return "<h1>AQIB MEDIA CENTRE</h1><p class='muted'>PAYMENT RECEIPT</p><hr><p><b>Receipt reference:</b> ${htmlEscape(payment.reference.ifBlank{"PAY-"+payment.id.take(8)})}</p><p><b>Date:</b> ${htmlEscape(payment.date)}</p><p><b>Received from:</b> ${htmlEscape(customer?.name?: "Customer")}</p><p><b>Invoice:</b> ${htmlEscape(invoice?.invoiceNo?: "—")}</p><p><b>Payment method:</b> ${htmlEscape(payment.method)}</p><h2>Amount received: Rs. ${"%,.2f".format(payment.amount)}</h2><p>Invoice total: Rs. ${"%,.2f".format(invoice?.total?:0.0)}</p><p>Total received to date: Rs. ${"%,.2f".format(received)}</p><p>Remaining balance: Rs. ${"%,.2f".format(balance)}</p><p style='margin-top:65px'>Receiver signature: _______________________</p><p class='muted'>Computer-generated receipt.</p>"
 }
 
 private val applicationStatuses = listOf("Submitted", "Under Process", "Objection / Correction Required", "Approved", "Delivered", "Rejected")
@@ -128,6 +147,7 @@ private fun updateApplicationStatus(token:String,app:PermitApplication,newStatus
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomerApp(prefs:android.content.SharedPreferences){
+    val context=androidx.compose.ui.platform.LocalContext.current
     var token by remember{mutableStateOf(prefs.getString("access_token",null) ?: "")}
     var email by remember{mutableStateOf(prefs.getString("email","") ?: "")}
     var password by remember{mutableStateOf("")}
@@ -158,6 +178,7 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
     var feeService by remember{mutableStateOf("2000")}
     var feeDistricts by remember{mutableStateOf("41")}
     var feeIdReset by remember{mutableStateOf("3000")}
+    var reportMonth by remember{mutableStateOf(java.time.LocalDate.now().toString().take(7))}
     var query by remember{mutableStateOf("")}
     var name by remember{mutableStateOf("")}; var phone by remember{mutableStateOf("")}
     var cnic by remember{mutableStateOf("")}; var address by remember{mutableStateOf("")}; var notes by remember{mutableStateOf("")}
@@ -445,6 +466,55 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                     busy=true
                     scope.launch{try{val f=withContext(Dispatchers.IO){Triple(loadInvoices(token),loadPayments(token),loadExpenses(token))};invoices=f.first;payments=f.second;expenses=f.third;message="Financial records refreshed."}catch(e:Exception){message=e.message ?: "Refresh failed."}finally{busy=false}}
                 }){Text("Refresh financial records")}
+
+                HorizontalDivider()
+                Text("Payment History & Receipts",style=MaterialTheme.typography.titleLarge)
+                if(payments.isEmpty())Text("No payments recorded yet.")
+                payments.take(50).forEach{payment->
+                    val inv=invoices.firstOrNull{it.id==payment.invoiceId}
+                    val cust=rows.firstOrNull{it.id==inv?.customerId}
+                    Card(Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text((cust?.name?: "Customer")+" — "+(inv?.invoiceNo?: "Invoice"),style=MaterialTheme.typography.titleMedium)
+                            Text(payment.date+" • Rs. "+"%,.2f".format(payment.amount)+" • "+payment.method)
+                            OutlinedButton(onClick={printHtml(context,"Payment receipt",receiptHtml(payment,inv,cust,payments))}){Text("Print / Save receipt as PDF")}
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+                Text("Monthly Statements & Reports",style=MaterialTheme.typography.titleLarge)
+                OutlinedTextField(reportMonth,{reportMonth=it},label={Text("Statement month (YYYY-MM)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                val validMonth=reportMonth.matches(Regex("\\d{4}-(0[1-9]|1[0-2])"))
+                val monthlyInvoices=if(validMonth)invoices.filter{it.date.startsWith(reportMonth)}else emptyList()
+                val monthlyPayments=if(validMonth)payments.filter{it.date.startsWith(reportMonth)}else emptyList()
+                val monthlyExpenses=if(validMonth)expenses.filter{it.date.startsWith(reportMonth)}else emptyList()
+                val monthBilled=monthlyInvoices.sumOf{it.total}
+                val monthCollected=monthlyPayments.sumOf{it.amount}
+                val monthSpent=monthlyExpenses.sumOf{it.amount}
+                Text(if(validMonth)"Monthly totals for "+reportMonth else "Enter a valid month as YYYY-MM.")
+                Text("Invoiced: Rs. "+"%,.2f".format(monthBilled))
+                Text("Collected: Rs. "+"%,.2f".format(monthCollected))
+                Text("Expenses: Rs. "+"%,.2f".format(monthSpent))
+                Text("Net cash: Rs. "+"%,.2f".format(monthCollected-monthSpent),style=MaterialTheme.typography.titleMedium)
+                Text("Monthly collection and expense comparison",style=MaterialTheme.typography.titleMedium)
+                val scale=maxOf(1.0,monthCollected,monthSpent)
+                Text("Collected  "+"█".repeat((monthCollected/scale*20).toInt())+"  "+ "%.0f%%".format(monthCollected/scale*100))
+                Text("Expenses   "+"█".repeat((monthSpent/scale*20).toInt())+"  "+ "%.0f%%".format(monthSpent/scale*100))
+                val reportYear=if(validMonth)reportMonth.take(4) else java.time.LocalDate.now().year.toString()
+                val previousYear=(reportYear.toInt()-1).toString()
+                fun yearCollected(y:String)=payments.filter{it.date.startsWith(y)}.sumOf{it.amount}
+                fun yearExpenses(y:String)=expenses.filter{it.date.startsWith(y)}.sumOf{it.amount}
+                Text("Year-to-year comparison",style=MaterialTheme.typography.titleMedium)
+                Text("$reportYear: collected Rs. "+"%,.2f".format(yearCollected(reportYear))+" • expenses Rs. "+"%,.2f".format(yearExpenses(reportYear))+" • net Rs. "+"%,.2f".format(yearCollected(reportYear)-yearExpenses(reportYear)))
+                Text("$previousYear: collected Rs. "+"%,.2f".format(yearCollected(previousYear))+" • expenses Rs. "+"%,.2f".format(yearExpenses(previousYear))+" • net Rs. "+"%,.2f".format(yearCollected(previousYear)-yearExpenses(previousYear)))
+                OutlinedButton(enabled=validMonth,onClick={
+                    val invRows=monthlyInvoices.joinToString(""){ "<tr><td>${htmlEscape(it.date)}</td><td>${htmlEscape(it.invoiceNo)}</td><td>Rs. ${"%,.2f".format(it.total)}</td></tr>" }
+                    val payRows=monthlyPayments.joinToString(""){ "<tr><td>${htmlEscape(it.date)}</td><td>${htmlEscape(it.reference.ifBlank{it.method})}</td><td>Rs. ${"%,.2f".format(it.amount)}</td></tr>" }
+                    val expRows=monthlyExpenses.joinToString(""){ "<tr><td>${htmlEscape(it.date)}</td><td>${htmlEscape(it.title)}</td><td>Rs. ${"%,.2f".format(it.amount)}</td></tr>" }
+                    val body="<h1>AQIB MEDIA CENTRE</h1><h2>${htmlEscape(reportMonth)} Financial Statement</h2><p>Invoiced: Rs. ${"%,.2f".format(monthBilled)} | Collected: Rs. ${"%,.2f".format(monthCollected)} | Expenses: Rs. ${"%,.2f".format(monthSpent)} | Net cash: Rs. ${"%,.2f".format(monthCollected-monthSpent)}</p><h3>Invoices</h3><table><tr><th>Date</th><th>Invoice</th><th>Amount</th></tr>$invRows</table><h3>Payments</h3><table><tr><th>Date</th><th>Reference</th><th>Amount</th></tr>$payRows</table><h3>Expenses</h3><table><tr><th>Date</th><th>Expense</th><th>Amount</th></tr>$expRows</table>"
+                    printHtml(context,"Monthly financial statement",body)
+                }){Text("Print / Save monthly statement as PDF")}
                 Text(message,style=MaterialTheme.typography.bodySmall)
             }
             LaunchedEffect(token){refresh()}
