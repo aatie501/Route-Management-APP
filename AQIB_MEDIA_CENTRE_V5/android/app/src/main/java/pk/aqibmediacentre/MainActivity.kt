@@ -159,6 +159,8 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
     var expenses by remember{mutableStateOf(listOf<ExpenseRecord>())}
     var applicationSearch by remember{mutableStateOf("")}
     var invoiceSearch by remember{mutableStateOf("")}
+    var customerLedgerId by remember{mutableStateOf("")}
+    var customerLedgerMenu by remember{mutableStateOf(false)}
     var invoiceCustomerId by remember{mutableStateOf("")}
     var invoiceNumber by remember{mutableStateOf("AMC-"+System.currentTimeMillis().toString().takeLast(10))}
     var invoiceAmount by remember{mutableStateOf("")}
@@ -459,6 +461,36 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                 Text("Outstanding: Rs. "+"%,.2f".format(totalOutstanding))
                 Text("Expenses: Rs. "+"%,.2f".format(totalExpenses))
                 Text("Net cash: Rs. "+"%,.2f".format(totalCollected-totalExpenses))
+                HorizontalDivider()
+                Text("Overdue Payment Follow-up",style=MaterialTheme.typography.titleLarge)
+                Text("Outstanding invoices more than 30 days past their invoice date.",style=MaterialTheme.typography.bodySmall)
+                val overdueInvoices=invoices.filter{inv->
+                    val paid=payments.filter{it.invoiceId==inv.id}.sumOf{it.amount}
+                    val age=runCatching{java.time.LocalDate.parse(inv.date).isBefore(java.time.LocalDate.now().minusDays(30))}.getOrDefault(false)
+                    age && inv.total-paid>0.009
+                }
+                Text(overdueInvoices.size.toString()+" overdue invoice(s)")
+                if(overdueInvoices.isEmpty())Text("No overdue invoices.")
+                overdueInvoices.forEach{inv->
+                    val cust=rows.firstOrNull{it.id==inv.customerId}
+                    val paid=payments.filter{it.invoiceId==inv.id}.sumOf{it.amount}
+                    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(inv.invoiceNo+" — "+(cust?.name?: "Customer"),style=MaterialTheme.typography.titleMedium);Text("Phone: "+(cust?.phone?: "Not provided")+" • Date: "+inv.date);Text("Outstanding: Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0))) }}
+                }
+                HorizontalDivider()
+                Text("Customer Financial History",style=MaterialTheme.typography.titleLarge)
+                Box {
+                    OutlinedTextField(rows.firstOrNull{it.id==customerLedgerId}?.name?: "",{},readOnly=true,label={Text("Select customer")},modifier=Modifier.fillMaxWidth(),trailingIcon={TextButton(onClick={customerLedgerMenu=true}){Text("Choose")}})
+                    DropdownMenu(expanded=customerLedgerMenu,onDismissRequest={customerLedgerMenu=false}){rows.forEach{cust->DropdownMenuItem(text={Text(cust.name)},onClick={customerLedgerId=cust.id;customerLedgerMenu=false})}}
+                }
+                if(customerLedgerId.isBlank())Text("Select a customer to view invoices, payments and outstanding balances.")
+                else {
+                    val customerInvoices=invoices.filter{it.customerId==customerLedgerId}
+                    if(customerInvoices.isEmpty())Text("No invoices found for this customer.")
+                    customerInvoices.forEach{inv->
+                        val paid=payments.filter{it.invoiceId==inv.id}.sumOf{it.amount}
+                        Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(inv.invoiceNo+" • "+inv.date,style=MaterialTheme.typography.titleMedium);Text("Invoice: Rs. "+"%,.2f".format(inv.total)+" • Paid: Rs. "+"%,.2f".format(paid)+" • Balance: Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0)));payments.filter{it.invoiceId==inv.id}.forEach{p->Text("Payment: "+p.date+" • Rs. "+"%,.2f".format(p.amount)+" • "+p.method+(if(p.reference.isNotBlank())" • "+p.reference else ""),style=MaterialTheme.typography.bodySmall)}}}
+                    }
+                }
                 Text("Invoices",style=MaterialTheme.typography.titleMedium)
                 OutlinedTextField(invoiceSearch,{invoiceSearch=it},label={Text("Search invoice number or customer")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val matchingInvoices=invoices.filter{inv->val customer=rows.firstOrNull{it.id==inv.customerId};listOf(inv.invoiceNo,inv.notes,customer?.name,customer?.phone,customer?.cnic).any{it?.contains(invoiceSearch,true)==true}}
