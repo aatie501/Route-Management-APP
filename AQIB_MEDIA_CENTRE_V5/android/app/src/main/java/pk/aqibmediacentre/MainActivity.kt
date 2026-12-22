@@ -157,6 +157,8 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
     var invoices by remember{mutableStateOf(listOf<InvoiceRecord>())}
     var payments by remember{mutableStateOf(listOf<PaymentRecord>())}
     var expenses by remember{mutableStateOf(listOf<ExpenseRecord>())}
+    var applicationSearch by remember{mutableStateOf("")}
+    var invoiceSearch by remember{mutableStateOf("")}
     var invoiceCustomerId by remember{mutableStateOf("")}
     var invoiceNumber by remember{mutableStateOf("AMC-"+System.currentTimeMillis().toString().takeLast(10))}
     var invoiceAmount by remember{mutableStateOf("")}
@@ -328,8 +330,11 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                 }){Text("Save application")}
 
                 Text("Application records",style=MaterialTheme.typography.titleLarge)
-                if(applications.isEmpty()) Text("No application records found in the cloud.")
-                applications.forEach{app->
+                OutlinedTextField(applicationSearch,{applicationSearch=it},label={Text("Search application, customer, phone, route or status")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                val matchingApplications=applications.filter{app->val customer=rows.firstOrNull{it.id==app.customerId};listOf(app.applicationNo,app.routeDetails,app.status,app.submittedOn,customer?.name,customer?.phone,customer?.cnic).any{it?.contains(applicationSearch,true)==true}}
+                Text("${matchingApplications.size} of ${applications.size} application(s)")
+                if(matchingApplications.isEmpty()) Text("No matching applications found.")
+                matchingApplications.forEach{app->
                     val customerName=rows.firstOrNull{it.id==app.customerId}?.name ?: "Unknown customer"
                     Card(Modifier.fillMaxWidth()){
                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -455,10 +460,13 @@ private fun CustomerApp(prefs:android.content.SharedPreferences){
                 Text("Expenses: Rs. "+"%,.2f".format(totalExpenses))
                 Text("Net cash: Rs. "+"%,.2f".format(totalCollected-totalExpenses))
                 Text("Invoices",style=MaterialTheme.typography.titleMedium)
-                invoices.forEach{inv->
+                OutlinedTextField(invoiceSearch,{invoiceSearch=it},label={Text("Search invoice number or customer")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                val matchingInvoices=invoices.filter{inv->val customer=rows.firstOrNull{it.id==inv.customerId};listOf(inv.invoiceNo,inv.notes,customer?.name,customer?.phone,customer?.cnic).any{it?.contains(invoiceSearch,true)==true}}
+                if(matchingInvoices.isEmpty())Text("No matching invoices.")
+                matchingInvoices.forEach{inv->
                     val customerName=rows.firstOrNull{it.id==inv.customerId}?.name ?: "Unknown customer"
                     val paid=payments.filter{it.invoiceId==inv.id}.sumOf{it.amount}
-                    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(inv.invoiceNo+" — "+customerName,style=MaterialTheme.typography.titleMedium);Text("Date: "+inv.date+" • Total: Rs. "+"%,.2f".format(inv.total)+" • Paid: Rs. "+"%,.2f".format(paid)+" • Balance: Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0)));if(inv.notes.isNotBlank())Text(inv.notes,style=MaterialTheme.typography.bodySmall)}}
+                    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(inv.invoiceNo+" — "+customerName,style=MaterialTheme.typography.titleMedium);Text("Date: "+inv.date+" • Total: Rs. "+"%,.2f".format(inv.total)+" • Paid: Rs. "+"%,.2f".format(paid)+" • Balance: Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0)));if(inv.notes.isNotBlank())Text(inv.notes,style=MaterialTheme.typography.bodySmall);OutlinedButton(onClick={val customer=rows.firstOrNull{it.id==inv.customerId};val body="<h1>AQIB MEDIA CENTRE</h1><p class='muted'>ROUTE PERMIT & APPLICATION SERVICES</p><h2>APPLICATION INVOICE</h2><hr><p><b>Invoice No:</b> "+htmlEscape(inv.invoiceNo)+" &nbsp;&nbsp; <b>Date:</b> "+htmlEscape(inv.date)+"</p><h3>Bill To</h3><p><b>"+htmlEscape(customer?.name?: "Customer")+"</b><br>Phone: "+htmlEscape(customer?.phone?: "—")+"<br>CNIC: "+htmlEscape(customer?.cnic?: "—")+"<br>Address: "+htmlEscape(customer?.address?: "—")+"</p><table><tr><th>Description</th><th>Amount (PKR)</th></tr><tr><td>"+htmlEscape(inv.notes.ifBlank{"Application / route permit services"})+"</td><td>Rs. "+"%,.2f".format(inv.total)+"</td></tr><tr><th>Total invoice</th><th>Rs. "+"%,.2f".format(inv.total)+"</th></tr><tr><td>Paid to date</td><td>Rs. "+"%,.2f".format(paid)+"</td></tr><tr><th>Balance due</th><th>Rs. "+"%,.2f".format((inv.total-paid).coerceAtLeast(0.0))+"</th></tr></table><p style='margin-top:65px'>Customer signature: _____________________ &nbsp;&nbsp; Authorized signature: _____________________</p>";printHtml(context,"Application invoice "+inv.invoiceNo,body)}){Text("Print application invoice")}}}
                 }
                 Text("Expenses",style=MaterialTheme.typography.titleMedium)
                 expenses.take(20).forEach{exp->Text(exp.title+" • "+exp.date+" • Rs. "+"%,.2f".format(exp.amount));if(exp.notes.isNotBlank())Text(exp.notes,style=MaterialTheme.typography.bodySmall)}
